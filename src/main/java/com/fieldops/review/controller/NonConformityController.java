@@ -47,12 +47,7 @@ public class NonConformityController {
     @GetMapping("/{id}")
     public NonConformityResponse get(@PathVariable UUID inspectionId, @PathVariable UUID id,
                                      @AuthenticationPrincipal FieldOpsUserDetails principal) {
-        NonConformity nc = nonConformityService.getById(id);
-        if (!nc.getInspection().getId().equals(inspectionId)) {
-            throw com.fieldops.shared.exception.NotFoundException.of("NonConformity", id);
-        }
-        nonConformityService.requireReadAccess(nc, principal.getUser());
-        return reviewMapper.toResponse(nc);
+        return reviewMapper.toResponse(nonConformityService.getInScope(inspectionId, id, principal.getUser()));
     }
 
     @PutMapping("/{id}")
@@ -74,10 +69,6 @@ public class NonConformityController {
     }
 
     private void ensurePathScope(UUID inspectionId, UUID id, FieldOpsUserDetails principal) {
-        NonConformity nc = nonConformityService.getById(id);
-        if (!nc.getInspection().getId().equals(inspectionId)) {
-            throw com.fieldops.shared.exception.NotFoundException.of("NonConformity", id);
-        }
-        nonConformityService.requireReadAccess(nc, principal.getUser());
+        nonConformityService.getInScope(inspectionId, id, principal.getUser());
     }
 }

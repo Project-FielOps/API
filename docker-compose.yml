@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: fieldops
       POSTGRES_PASSWORD: ${FIELDOPS_DB_PASSWORD:?defina FIELDOPS_DB_PASSWORD no arquivo .env}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:${FIELDOPS_DB_PORT:-5433}:5432"
     volumes:
       - fieldops_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -16,5 +16,32 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    build:
+      context: .
+    container_name: fieldops-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      FIELDOPS_DB_URL: jdbc:postgresql://postgres:5432/fieldops
+      FIELDOPS_DB_USER: fieldops
+      FIELDOPS_DB_PASSWORD: ${FIELDOPS_DB_PASSWORD:?defina FIELDOPS_DB_PASSWORD no arquivo .env}
+      FIELDOPS_JWT_SECRET: ${FIELDOPS_JWT_SECRET:?defina FIELDOPS_JWT_SECRET no arquivo .env}
+      FIELDOPS_SEED_PASSWORD: ${FIELDOPS_SEED_PASSWORD:-}
+      FIELDOPS_CORS_ALLOWED_ORIGINS: ${FIELDOPS_CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200,http://localhost:8081,http://127.0.0.1:8081,http://localhost:19006,http://127.0.0.1:19006}
+      FIELDOPS_STORAGE_MODE: ${FIELDOPS_STORAGE_MODE:-local}
+      FIELDOPS_STORAGE_BUCKET: ${FIELDOPS_STORAGE_BUCKET:-}
+      FIELDOPS_MAIL_PROVIDER: ${FIELDOPS_MAIL_PROVIDER:-noop}
+      FIELDOPS_MAIL_FROM: ${FIELDOPS_MAIL_FROM:-}
+      FIELDOPS_PASSWORD_RESET_URL: ${FIELDOPS_PASSWORD_RESET_URL:-http://localhost:4200/reset-password}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+    ports:
+      - "8080:8080"
+    volumes:
+      - fieldops_evidence:/app/data/evidence
+
 volumes:
   fieldops_pgdata:
+  fieldops_evidence:
