@@ -403,15 +403,15 @@ public class InspectionService {
         }
     }
 
-    public InspectionResponse upsertAnswer(UUID inspectionId, AnswerUpsertRequest request, User actor) {
+    public InspectionResponse upsertAnswer(UUID inspectionId, AnswerUpsertRequest incoming, User actor) {
         Inspection inspection = getById(inspectionId);
         if (!EDITABLE_STATUSES.contains(inspection.getStatus())) {
             throw new BusinessRuleException("INSPECTION_LOCKED",
                     "Responses can only be recorded while the inspection is IN_PROGRESS (current status: " + inspection.getStatus() + ")");
         }
         requireTechnician(inspection, actor);
-        InspectionItemSnapshot snapshot = snapshotRepository.findById(request.inspectionItemId())
-                .orElseThrow(() -> NotFoundException.of("InspectionItemSnapshot", request.inspectionItemId()));
+        InspectionItemSnapshot snapshot = snapshotRepository.findById(incoming.inspectionItemId())
+                .orElseThrow(() -> NotFoundException.of("InspectionItemSnapshot", incoming.inspectionItemId()));
         if (!snapshot.getInspection().getId().equals(inspectionId)) {
             throw new BusinessRuleException("ITEM_INSPECTION_MISMATCH", "The item does not belong to this inspection");
         }
@@ -422,7 +422,9 @@ public class InspectionService {
             return r;
         });
         boolean isNew = response.getId() == null;
+        AnswerUpsertRequest request = normalizeChoice(snapshot, incoming);
         validateResponseType(snapshot.getResponseType(), request);
+        validateChoiceOption(snapshot, request);
         String previousValueJson = isNew ? null : serializeResponse(response);
         response.setValueText(request.valueText());
         response.setValueNumber(request.valueNumber());
@@ -440,6 +442,32 @@ public class InspectionService {
         return response;
     }
 
+    /**
+     * A escolha única é gravada em {@code valueText} (é o que o painel e o app enviam e exibem).
+     * Clientes que mandam a opção em {@code valueJson} continuam funcionando: o valor é convertido.
+     */
+    private AnswerUpsertRequest normalizeChoice(InspectionItemSnapshot snapshot, AnswerUpsertRequest request) {
+        if (snapshot.getResponseType() != ResponseType.SINGLE_CHOICE || request.valueJson() == null
+                || (request.valueText() != null && !request.valueText().isBlank())) {
+            return request;
+        }
+        String chosen = com.fieldops.template.domain.ChoiceOptions.fromJsonValue(request.valueJson()).orElse(null);
+        return new AnswerUpsertRequest(request.inspectionItemId(), chosen, request.valueNumber(), request.valueBoolean(),
+                request.valueDate(), null, request.observation(), request.conformity());
+    }
+
+    private void validateChoiceOption(InspectionItemSnapshot snapshot, AnswerUpsertRequest request) {
+        if (snapshot.getResponseType() != ResponseType.SINGLE_CHOICE || request.valueText() == null
+                || request.valueText().isBlank()) {
+            return;
+        }
+        List<String> options = com.fieldops.template.domain.ChoiceOptions.parse(snapshot.getOptionsJson());
+        if (!options.isEmpty() && !options.contains(request.valueText())) {
+            throw new BusinessRuleException("INVALID_OPTION",
+                    "'" + request.valueText() + "' is not one of the options of item '" + snapshot.getItemTitle() + "'");
+        }
+    }
+
     private void validateResponseType(ResponseType responseType, AnswerUpsertRequest request) {
         long populated = java.util.stream.Stream.of(request.valueText(), request.valueNumber(), request.valueBoolean(),
                         request.valueDate(), request.valueJson(), request.conformity())
@@ -451,7 +479,7 @@ public class InspectionService {
             case BOOLEAN -> populated == 0 || request.valueBoolean() != null;
             case DATE -> populated == 0 || request.valueDate() != null;
             case CONFORMITY -> populated == 0 || request.conformity() != null;
-            case SINGLE_CHOICE -> populated == 0 || request.valueJson() != null;
+            case SINGLE_CHOICE -> populated == 0 || request.valueText() != null;
         };
         if (!valid || populated > 1) {
             throw new BusinessRuleException("INVALID_RESPONSE_TYPE",

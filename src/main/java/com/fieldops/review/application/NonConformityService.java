@@ -154,6 +154,20 @@ public class NonConformityService {
         inspectionService.requireReadAccess(nc.getInspection(), actor);
     }
 
+    /**
+     * Busca a NC garantindo que ela pertence à inspeção da rota e que o usuário pode lê-la.
+     * Roda dentro da transação: a inspeção é carregada sob demanda (open-in-view desligado).
+     */
+    @Transactional(readOnly = true)
+    public NonConformity getInScope(UUID inspectionId, UUID id, User actor) {
+        NonConformity nc = getById(id);
+        if (!nc.getInspection().getId().equals(inspectionId)) {
+            throw NotFoundException.of("NonConformity", id);
+        }
+        requireReadAccess(nc, actor);
+        return nc;
+    }
+
     public NonConformity update(UUID id, UpdateNonConformityRequest request, User actor) {
         NonConformity nc = getById(id);
         requireReadAccess(nc, actor);
