@@ -227,6 +227,10 @@ public class TemplateService {
     }
 
     private void applyItem(TemplateItem item, ItemUpsertRequest request) {
+        if (request.responseType() == ResponseType.SINGLE_CHOICE && ChoiceOptions.parse(request.optionsJson()).isEmpty()) {
+            throw new BusinessRuleException("OPTIONS_REQUIRED",
+                    "Single choice items require at least one option (optionsJson as a JSON array of strings)");
+        }
         item.setCode(request.code());
         item.setTitle(request.title());
         item.setDescription(request.description());
