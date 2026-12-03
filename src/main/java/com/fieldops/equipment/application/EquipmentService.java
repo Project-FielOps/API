@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -26,12 +27,13 @@ public class EquipmentService {
 
     public Equipment create(UUID siteId, EquipmentUpsertRequest request) {
         InspectionSite site = siteService.getById(siteId);
-        if (equipmentRepository.existsByQrCode(request.qrCode())) {
-            throw new ConflictException("QR code '" + request.qrCode() + "' is already assigned to another equipment");
+        String qrCode = resolveQrCode(request.qrCode());
+        if (equipmentRepository.existsByQrCode(qrCode)) {
+            throw new ConflictException("QR code '" + qrCode + "' is already assigned to another equipment");
         }
         Equipment equipment = new Equipment();
         equipment.setSite(site);
-        apply(equipment, request);
+        apply(equipment, request, qrCode);
         equipment.setStatus(EquipmentStatus.ACTIVE);
         return equipmentRepository.save(equipment);
     }
@@ -57,10 +59,13 @@ public class EquipmentService {
 
     public Equipment update(UUID id, EquipmentUpsertRequest request) {
         Equipment equipment = getById(id);
-        if (!equipment.getQrCode().equals(request.qrCode()) && equipmentRepository.existsByQrCode(request.qrCode())) {
-            throw new ConflictException("QR code '" + request.qrCode() + "' is already assigned to another equipment");
+        String qrCode = request.qrCode() == null || request.qrCode().isBlank()
+                ? equipment.getQrCode()
+                : request.qrCode().trim();
+        if (!equipment.getQrCode().equals(qrCode) && equipmentRepository.existsByQrCode(qrCode)) {
+            throw new ConflictException("QR code '" + qrCode + "' is already assigned to another equipment");
         }
-        apply(equipment, request);
+        apply(equipment, request, qrCode);
         return equipmentRepository.save(equipment);
     }
 
@@ -70,14 +75,27 @@ public class EquipmentService {
         return equipmentRepository.save(equipment);
     }
 
-    private void apply(Equipment equipment, EquipmentUpsertRequest request) {
+    private void apply(Equipment equipment, EquipmentUpsertRequest request, String qrCode) {
         equipment.setName(request.name());
         equipment.setAssetNumber(request.assetNumber());
         equipment.setSerialNumber(request.serialNumber());
         equipment.setManufacturer(request.manufacturer());
         equipment.setModel(request.model());
         equipment.setDescription(request.description());
-        equipment.setQrCode(request.qrCode());
+        equipment.setQrCode(qrCode);
         equipment.setInstalledAt(request.installedAt());
+    }
+
+    private String resolveQrCode(String requestedQrCode) {
+        if (requestedQrCode != null && !requestedQrCode.isBlank()) {
+            return requestedQrCode.trim();
+        }
+
+        String generated;
+        do {
+            generated = "EQ-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
+                    .toUpperCase(Locale.ROOT);
+        } while (equipmentRepository.existsByQrCode(generated));
+        return generated;
     }
 }

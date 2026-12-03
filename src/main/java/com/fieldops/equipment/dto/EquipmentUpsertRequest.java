@@ -1,6 +1,7 @@
 package com.fieldops.equipment.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 
@@ -11,7 +12,7 @@ public record EquipmentUpsertRequest(
         String manufacturer,
         String model,
         String description,
-        @NotBlank(message = "qrCode is required") String qrCode,
+        @Size(max = 255, message = "qrCode must contain at most 255 characters") String qrCode,
         LocalDate installedAt
 ) {
 }
